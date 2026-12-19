@@ -1,0 +1,430 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ankush.0251mba534@dgu.ac.in' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOfficer() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/officers/$(request.auth.uid))
+      );
+    }
+
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'language', 'registrationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'language', 'state', 'district', 'village', 'registrationStatus', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['farmer', 'officer', 'admin']
+        && data.language in ['en', 'hi']
+        && data.registrationStatus in ['pending', 'approved', 'rejected']
+        && optString(data, 'state', 80)
+        && optString(data, 'district', 80)
+        && optString(data, 'village', 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'mobile', 'pinCode', 'bankName', 'accountLast4', 'ifscCode', 'upiId', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && optString(data, 'email', 160)
+        && optString(data, 'mobile', 20)
+        && optString(data, 'pinCode', 10)
+        && optString(data, 'bankName', 100)
+        && optString(data, 'accountLast4', 4)
+        && optString(data, 'ifscCode', 20)
+        && optString(data, 'upiId', 100)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlantation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'farmerName', 'plotName', 'state', 'district', 'village',
+          'species', 'treeCount', 'areaAcres', 'plantationDate', 'survivalRate',
+          'latitude', 'longitude', 'status', 'estimatedAnnualCO2Tons',
+          'estimatedAnnualCredits', 'verifiedCredits', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'farmerName', 'plotName', 'state', 'district', 'village', 'pinCode',
+          'species', 'treeCount', 'areaAcres', 'plantationDate', 'survivalRate',
+          'latitude', 'longitude', 'photoUrl', 'landPhotoNote', 'status',
+          'assignedOfficerId', 'estimatedAnnualCO2Tons', 'estimatedAnnualCredits',
+          'verifiedCredits', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.farmerName is string && data.farmerName.size() >= 1 && data.farmerName.size() <= 120
+        && data.plotName is string && data.plotName.size() >= 1 && data.plotName.size() <= 120
+        && data.state is string && data.state.size() >= 1 && data.state.size() <= 80
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 80
+        && data.village is string && data.village.size() >= 1 && data.village.size() <= 100
+        && optString(data, 'pinCode', 10)
+        && data.species in ['Bamboo', 'Mango', 'Neem', 'Guava', 'Amla', 'Other']
+        && data.treeCount is number && data.treeCount >= 1 && data.treeCount <= 500000
+        && data.areaAcres is number && data.areaAcres > 0 && data.areaAcres <= 10000
+        && data.plantationDate is string && data.plantationDate.size() <= 30
+        && data.survivalRate is number && data.survivalRate >= 0 && data.survivalRate <= 100
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && optString(data, 'photoUrl', 500)
+        && optString(data, 'landPhotoNote', 200)
+        && optString(data, 'assignedOfficerId', 128)
+        && data.status in ['pending', 'under_inspection', 'verified', 'rejected']
+        && data.estimatedAnnualCO2Tons is number && data.estimatedAnnualCO2Tons >= 0
+        && data.estimatedAnnualCredits is number && data.estimatedAnnualCredits >= 0
+        && data.verifiedCredits is number && data.verifiedCredits >= 0
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInspection(data) {
+      return data.keys().hasAll([
+          'plantationId', 'farmerId', 'officerId', 'officerName', 'visitDate',
+          'observedSurvivalRate', 'avgTreeHeightCm', 'soilHealth',
+          'latitude', 'longitude', 'notes', 'recommendation', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'plantationId', 'farmerId', 'officerId', 'officerName', 'visitDate',
+          'observedSurvivalRate', 'avgTreeHeightCm', 'soilHealth',
+          'latitude', 'longitude', 'photoLabel', 'notes', 'recommendation', 'createdAt'
+        ])
+        && isValidId(data.plantationId)
+        && isValidId(data.farmerId)
+        && isValidId(data.officerId)
+        && data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 120
+        && data.visitDate is string && data.visitDate.size() <= 30
+        && data.observedSurvivalRate is number && data.observedSurvivalRate >= 0 && data.observedSurvivalRate <= 100
+        && data.avgTreeHeightCm is number && data.avgTreeHeightCm >= 0 && data.avgTreeHeightCm <= 5000
+        && data.soilHealth in ['Good', 'Moderate', 'Needs Care']
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && optString(data, 'photoLabel', 200)
+        && data.notes is string && data.notes.size() <= 1000
+        && data.recommendation in ['approve', 'follow_up', 'reject']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'farmerId', 'farmerName', 'plantationId', 'year', 'estimatedInr',
+          'verifiedInr', 'creditsIssued', 'pricePerCreditInr', 'status',
+          'receiptNumber', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'farmerId', 'farmerName', 'plantationId', 'year', 'estimatedInr',
+          'verifiedInr', 'creditsIssued', 'pricePerCreditInr', 'status',
+          'receiptNumber', 'isDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.farmerId)
+        && isValidId(data.plantationId)
+        && data.farmerName is string && data.farmerName.size() <= 120
+        && data.year is number && data.year >= 2020 && data.year <= 2100
+        && data.estimatedInr is number && data.estimatedInr >= 0
+        && data.verifiedInr is number && data.verifiedInr >= 0
+        && data.creditsIssued is number && data.creditsIssued >= 0
+        && data.pricePerCreditInr is number && data.pricePerCreditInr >= 0
+        && data.status in ['pending', 'processing', 'paid', 'failed']
+        && data.receiptNumber is string && data.receiptNumber.size() <= 60
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreditListing(data) {
+      return data.keys().hasAll([
+          'projectName', 'state', 'species', 'creditType', 'totalCreditsTons',
+          'availableCreditsTons', 'pricePerCreditInr', 'vintageYear',
+          'registryStandard', 'status', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'projectName', 'state', 'species', 'creditType', 'totalCreditsTons',
+          'availableCreditsTons', 'pricePerCreditInr', 'vintageYear',
+          'registryStandard', 'status', 'summary', 'createdAt'
+        ])
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 140
+        && data.state is string && data.state.size() <= 80
+        && data.species is string && data.species.size() <= 80
+        && data.creditType in ['verified', 'estimated']
+        && data.totalCreditsTons is number && data.totalCreditsTons >= 0
+        && data.availableCreditsTons is number && data.availableCreditsTons >= 0 && data.availableCreditsTons <= data.totalCreditsTons
+        && data.pricePerCreditInr is number && data.pricePerCreditInr >= 0
+        && data.vintageYear is number && data.vintageYear >= 2020 && data.vintageYear <= 2100
+        && data.registryStandard is string && data.registryStandard.size() <= 120
+        && data.status in ['available', 'reserved', 'sold']
+        && data.summary is string && data.summary.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBuyerInquiry(data) {
+      return data.keys().hasAll([
+          'listingId', 'requesterUid', 'organization', 'contactName',
+          'email', 'requestedTons', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'requesterUid', 'organization', 'contactName',
+          'email', 'requestedTons', 'notes', 'status', 'createdAt'
+        ])
+        && isValidId(data.listingId)
+        && isValidId(data.requesterUid)
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 140
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.requestedTons is number && data.requestedTons > 0 && data.requestedTons <= 1000000
+        && optString(data, 'notes', 600)
+        && data.status in ['submitted', 'reviewed', 'approved']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'userId', 'titleEn', 'titleHi', 'bodyEn', 'bodyHi', 'category', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'titleEn', 'titleHi', 'bodyEn', 'bodyHi', 'category', 'read', 'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.titleEn is string && data.titleEn.size() <= 160
+        && data.titleHi is string && data.titleHi.size() <= 160
+        && data.bodyEn is string && data.bodyEn.size() <= 500
+        && data.bodyHi is string && data.bodyHi.size() <= 500
+        && data.category in ['registration', 'verification', 'inspection', 'credits', 'payment', 'maintenance']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'message', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && optString(data, 'phone', 25)
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Role Grant Tables ----
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow write: if false;
+    }
+
+    match /officers/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ---- Health Connection Check ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Users (Public Profile + Isolated Private PII) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin() || isOfficer());
+      allow list: if isAdmin() || isOfficer();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().role == 'farmer' && incoming().registrationStatus == 'pending') ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'state', 'district', 'village', 'updatedAt'])
+            && incoming().role == existing().role
+            && incoming().registrationStatus == existing().registrationStatus)
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(docId) && isValidUserPrivateInfo(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(docId) && isValidUserPrivateInfo(incoming())
+          && (isOwner(userId) || isAdmin())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // ---- Plantations ----
+    match /plantations/{plantationId} {
+      allow get: if isSignedIn() && isValidId(plantationId) && (
+        existing().ownerId == request.auth.uid || isAdmin() || isOfficer()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid || isAdmin() || isOfficer()
+      );
+      allow create: if isVerifiedUser() && isValidId(plantationId) && isValidPlantation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().verifiedCredits == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(plantationId) && isValidPlantation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['survivalRate', 'status', 'updatedAt'])
+            && incoming().status in ['under_inspection', 'verified', 'rejected']
+            && incoming().verifiedCredits == existing().verifiedCredits) ||
+          (existing().ownerId == request.auth.uid
+            && existing().status != 'verified'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['plotName', 'treeCount', 'areaAcres', 'plantationDate', 'photoUrl', 'landPhotoNote', 'survivalRate', 'estimatedAnnualCO2Tons', 'estimatedAnnualCredits', 'updatedAt'])
+            && incoming().status == existing().status
+            && incoming().verifiedCredits == existing().verifiedCredits)
+        );
+      allow delete: if isAdmin() && isValidId(plantationId);
+    }
+
+    // ---- Inspections ----
+    match /inspections/{inspectionId} {
+      allow get: if isSignedIn() && isValidId(inspectionId) && (
+        existing().farmerId == request.auth.uid || existing().officerId == request.auth.uid || isAdmin() || isOfficer()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.farmerId == request.auth.uid || resource.data.officerId == request.auth.uid || isAdmin() || isOfficer()
+      );
+      allow create: if isOfficer() && isValidId(inspectionId) && isValidInspection(incoming())
+        && incoming().officerId == request.auth.uid
+        && exists(/databases/$(database)/documents/plantations/$(incoming().plantationId))
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(inspectionId) && isValidInspection(incoming());
+      allow delete: if isAdmin() && isValidId(inspectionId);
+    }
+
+    // ---- Payments ----
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        existing().farmerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.farmerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().farmerId == existing().farmerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // ---- Credit Listings (Public Non-PII Marketplace) ----
+    match /creditListings/{listingId} {
+      allow get: if isValidId(listingId);
+      allow list: if resource.data.status in ['available', 'reserved', 'sold'];
+      allow create: if isAdmin() && isValidId(listingId) && isValidCreditListing(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(listingId) && isValidCreditListing(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(listingId);
+    }
+
+    // ---- Buyer Inquiries ----
+    match /buyerInquiries/{inquiryId} {
+      allow get: if isSignedIn() && isValidId(inquiryId) && (
+        existing().requesterUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.requesterUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedUser() && isValidId(inquiryId) && isValidBuyerInquiry(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'submitted'
+        && exists(/databases/$(database)/documents/creditListings/$(incoming().listingId))
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(inquiryId) && isValidBuyerInquiry(incoming())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // ---- Notifications ----
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // ---- Public Contact Inquiries ----
+    match /contactInquiries/{inquiryId} {
+      allow get: if isAdmin() && isValidId(inquiryId);
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) && isValidContactInquiry(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(inquiryId);
+    }
+  }
+}

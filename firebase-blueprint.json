@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public account profile and role metadata for GreenCarbon Bharat users.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["farmer", "officer", "admin"] },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "state": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 100 },
+        "registrationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "language", "registrationStatus", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "PII-isolated contact and payout metadata readable only by the owner or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "pinCode": { "type": "string", "maxLength": 10 },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "accountLast4": { "type": "string", "maxLength": 4 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "Plantation": {
+      "title": "Plantation",
+      "description": "Farmer tree-plantation parcel record submitted for verification and carbon credit aggregation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "plotName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "village": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pinCode": { "type": "string", "maxLength": 10 },
+        "species": { "type": "string", "enum": ["Bamboo", "Mango", "Neem", "Guava", "Amla", "Other"] },
+        "treeCount": { "type": "number" },
+        "areaAcres": { "type": "number" },
+        "plantationDate": { "type": "string", "maxLength": 30 },
+        "survivalRate": { "type": "number" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "landPhotoNote": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "under_inspection", "verified", "rejected"] },
+        "assignedOfficerId": { "type": "string", "maxLength": 128 },
+        "estimatedAnnualCO2Tons": { "type": "number" },
+        "estimatedAnnualCredits": { "type": "number" },
+        "verifiedCredits": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "farmerName", "plotName", "state", "district", "village", "species", "treeCount", "areaAcres", "plantationDate", "survivalRate", "latitude", "longitude", "status", "estimatedAnnualCO2Tons", "estimatedAnnualCredits", "verifiedCredits", "isDemo", "createdAt", "updatedAt"]
+    },
+    "InspectionReport": {
+      "title": "InspectionReport",
+      "description": "Field officer geo-tagged inspection report for a plantation parcel.",
+      "type": "object",
+      "properties": {
+        "plantationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerName": { "type": "string", "maxLength": 120 },
+        "visitDate": { "type": "string", "maxLength": 30 },
+        "observedSurvivalRate": { "type": "number" },
+        "avgTreeHeightCm": { "type": "number" },
+        "soilHealth": { "type": "string", "enum": ["Good", "Moderate", "Needs Care"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "photoLabel": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "recommendation": { "type": "string", "enum": ["approve", "follow_up", "reject"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["plantationId", "farmerId", "officerId", "officerName", "visitDate", "observedSurvivalRate", "avgTreeHeightCm", "soilHealth", "latitude", "longitude", "notes", "recommendation", "createdAt"]
+    },
+    "FarmerPayment": {
+      "title": "FarmerPayment",
+      "description": "Annual farmer payment record linked to estimated or verified carbon credits.",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerName": { "type": "string", "maxLength": 120 },
+        "plantationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "year": { "type": "number" },
+        "estimatedInr": { "type": "number" },
+        "verifiedInr": { "type": "number" },
+        "creditsIssued": { "type": "number" },
+        "pricePerCreditInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "processing", "paid", "failed"] },
+        "receiptNumber": { "type": "string", "maxLength": 60 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmerId", "farmerName", "plantationId", "year", "estimatedInr", "verifiedInr", "creditsIssued", "pricePerCreditInr", "status", "receiptNumber", "isDemo", "createdAt", "updatedAt"]
+    },
+    "CreditListing": {
+      "title": "CreditListing",
+      "description": "Aggregated carbon credit project listing displayed in the institutional marketplace.",
+      "type": "object",
+      "properties": {
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "state": { "type": "string", "maxLength": 80 },
+        "species": { "type": "string", "maxLength": 80 },
+        "creditType": { "type": "string", "enum": ["verified", "estimated"] },
+        "totalCreditsTons": { "type": "number" },
+        "availableCreditsTons": { "type": "number" },
+        "pricePerCreditInr": { "type": "number" },
+        "vintageYear": { "type": "number" },
+        "registryStandard": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["available", "reserved", "sold"] },
+        "summary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectName", "state", "species", "creditType", "totalCreditsTons", "availableCreditsTons", "pricePerCreditInr", "vintageYear", "registryStandard", "status", "summary", "createdAt"]
+    },
+    "BuyerInquiry": {
+      "title": "BuyerInquiry",
+      "description": "Institutional buyer inquiry or credit reservation request.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organization": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "requestedTons": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["submitted", "reviewed", "approved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "requesterUid", "organization", "contactName", "email", "requestedTons", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Bilingual platform notifications for registration, verification, inspection, and payments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "titleHi": { "type": "string", "maxLength": 160 },
+        "bodyEn": { "type": "string", "maxLength": 500 },
+        "bodyHi": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "enum": ["registration", "verification", "inspection", "credits", "payment", "maintenance"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "titleEn", "titleHi", "bodyEn", "bodyHi", "category", "read", "createdAt"]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "Public contact form inquiry stored for admin review.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": "UserProfile",
+      "description": "Admin role grant lookup table (read-only from client)."
+    },
+    "/officers/{userId}": {
+      "schema": "UserProfile",
+      "description": "Field officer role grant lookup table managed by admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public user profile metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "PII-isolated contact and payout bank/UPI metadata."
+    },
+    "/plantations/{plantationId}": {
+      "schema": { "$ref": "#/entities/Plantation" },
+      "description": "Smallholder farmer tree plantation records."
+    },
+    "/inspections/{inspectionId}": {
+      "schema": { "$ref": "#/entities/InspectionReport" },
+      "description": "Field officer inspection records linked to plantations."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/FarmerPayment" },
+      "description": "Farmer annual payment history records."
+    },
+    "/creditListings/{listingId}": {
+      "schema": { "$ref": "#/entities/CreditListing" },
+      "description": "Public aggregated carbon credit marketplace listings."
+    },
+    "/buyerInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/BuyerInquiry" },
+      "description": "Institutional buyer inquiries on marketplace listings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped bilingual notifications."
+    },
+    "/contactInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ContactInquiry" },
+      "description": "Public contact form inquiries readable only by admins."
+    }
+  }
+}

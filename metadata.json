@@ -1,0 +1,6 @@
+{
+  "name": "GreenCarbon Bharat",
+  "description": "Smallholder tree-plantation carbon credit aggregator helping Indian farmers earn additional annual income from bamboo, fruit, and agroforestry plantations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
